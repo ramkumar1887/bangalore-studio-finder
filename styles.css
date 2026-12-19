@@ -554,6 +554,41 @@ h1 {
   background: #e2e8f0;
 }
 
+.btn-nophotos {
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.btn-nophotos:hover {
+  border-color: #94a3b8;
+  color: var(--text);
+}
+
+.btn-nophotos.active {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.tag-nophotos {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.card-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modal-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* Table View */
 .table-wrap {
   background: var(--surface);

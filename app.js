@@ -1,9 +1,11 @@
 const LIKED_STORAGE_KEY = "zynga_bangalore_liked_studios_v1";
 const VISITED_STORAGE_KEY = "zynga_bangalore_visited_studios_v1";
+const NO_PHOTOS_STORAGE_KEY = "zynga_bangalore_no_photos_studios_v1";
 
 let allStudios = [];
 let likedIds = new Set(loadStoredIds(LIKED_STORAGE_KEY));
 let visitedIds = new Set(loadStoredIds(VISITED_STORAGE_KEY));
+let noPhotosIds = new Set(loadStoredIds(NO_PHOTOS_STORAGE_KEY));
 let viewMode = "grid";
 let likedOnly = false;
 let currentModalId = null;
@@ -28,6 +30,7 @@ const els = {
   maxRentLabel: document.getElementById("maxRentLabel"),
   rentQuickChips: document.getElementById("rentQuickChips"),
   minAreaSelect: document.getElementById("minAreaSelect"),
+  noPhotosFilterSelect: document.getElementById("noPhotosFilterSelect"),
   sortSelect: document.getElementById("sortSelect"),
   gridViewBtn: document.getElementById("gridViewBtn"),
   tableViewBtn: document.getElementById("tableViewBtn"),
@@ -43,6 +46,8 @@ const els = {
   modalBody: document.getElementById("modalBody"),
   modalLikeBtn: document.getElementById("modalLikeBtn"),
   modalLikeText: document.getElementById("modalLikeText"),
+  modalNoPhotosBtn: document.getElementById("modalNoPhotosBtn"),
+  modalNoPhotosText: document.getElementById("modalNoPhotosText"),
   modalExternalLink: document.getElementById("modalExternalLink"),
   closeModalBtn: document.getElementById("closeModalBtn"),
 };
@@ -74,6 +79,24 @@ function markVisited(id) {
     // ignore storage errors
   }
   render();
+}
+
+function toggleNoPhotos(id) {
+  if (!id) return;
+  if (noPhotosIds.has(id)) {
+    noPhotosIds.delete(id);
+  } else {
+    noPhotosIds.add(id);
+  }
+  try {
+    localStorage.setItem(NO_PHOTOS_STORAGE_KEY, JSON.stringify([...noPhotosIds]));
+  } catch {
+    // ignore storage errors
+  }
+  render();
+  if (currentModalId === id) {
+    syncModalNoPhotosButton(id);
+  }
 }
 
 function updateLikedBadge() {
@@ -154,10 +177,13 @@ function getFilteredAndSorted() {
   const poster = els.posterSelect.value;
   const maxRent = Number(els.maxRentRange.value);
   const minArea = Number(els.minAreaSelect.value);
+  const noPhotosFilter = els.noPhotosFilterSelect.value;
   const sortBy = els.sortSelect.value;
 
   const filtered = allStudios.filter((s) => {
     if (likedOnly && !likedIds.has(s.id)) return false;
+    if (noPhotosFilter === "hide" && noPhotosIds.has(s.id)) return false;
+    if (noPhotosFilter === "only" && !noPhotosIds.has(s.id)) return false;
     if (prox !== "all" && !(s.proximity_tier || "").startsWith(prox)) return false;
     if (plat !== "all" && s.platform !== plat) return false;
     if (!matchesFurnishing(s.furnishing, furn)) return false;
@@ -248,12 +274,14 @@ function renderCards(list) {
     .map((s) => {
       const isLiked = likedIds.has(s.id);
       const isVisited = visitedIds.has(s.id);
+      const isNoPhotos = noPhotosIds.has(s.id);
       return `
         <article class="studio-card ${isVisited ? "visited" : ""}" data-id="${s.id}">
           <div class="card-top">
             <div class="card-badges">
               <span class="tag tag-platform">${escapeHtml(s.platform)}</span>
               <span class="tag ${tierClass(s.proximity_tier)}">${escapeHtml(shortTierLabel(s.proximity_tier))}</span>
+              ${isNoPhotos ? `<span class="tag tag-nophotos">No Photos</span>` : ""}
             </div>
             <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
               ${isLiked ? "♥" : "♡"}
@@ -285,7 +313,12 @@ function renderCards(list) {
           <p class="card-highlights">${escapeHtml(s.amenities_highlights || "")}</p>
           <div class="card-actions">
             <button class="btn btn-sm btn-ghost" type="button" data-detail-id="${s.id}">View Full Info</button>
-            ${s.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" data-visit-id="${s.id}">Open Listing ↗</a>` : ""}
+            <div class="card-actions-right">
+              <button class="btn btn-sm btn-nophotos ${isNoPhotos ? "active" : ""}" type="button" data-nophotos-id="${s.id}" title="${isNoPhotos ? "Unmark No Photos" : "Mark as No Photos"}">
+                ${isNoPhotos ? "No Photos ✓" : "No Photos"}
+              </button>
+              ${s.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" data-visit-id="${s.id}">Open Listing ↗</a>` : ""}
+            </div>
           </div>
         </article>
       `;
@@ -298,6 +331,7 @@ function renderTable(list) {
     .map((s) => {
       const isLiked = likedIds.has(s.id);
       const isVisited = visitedIds.has(s.id);
+      const isNoPhotos = noPhotosIds.has(s.id);
       return `
         <tr class="${isVisited ? "visited" : ""}">
           <td>
@@ -306,7 +340,7 @@ function renderTable(list) {
             </button>
           </td>
           <td>
-            <strong>${escapeHtml(s.title)}</strong><br />
+            <strong>${escapeHtml(s.title)}</strong> ${isNoPhotos ? `<span class="tag tag-nophotos">No Photos</span>` : ""}<br />
             <span style="color: var(--text-muted); font-size: 12px;">${escapeHtml(s.locality)}</span><br />
             <button class="btn-link" type="button" data-detail-id="${s.id}">Full details</button>
           </td>
@@ -317,7 +351,14 @@ function renderTable(list) {
           <td>${s.area_sqft ? s.area_sqft + " sq.ft" : "—"}</td>
           <td>${escapeHtml(s.furnishing || "—")}</td>
           <td>${escapeHtml(s.posted_by || "—")}</td>
-          <td>${s.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" data-visit-id="${s.id}">Open ↗</a>` : "—"}</td>
+          <td>
+            <div class="card-actions-right">
+              <button class="btn btn-sm btn-nophotos ${isNoPhotos ? "active" : ""}" type="button" data-nophotos-id="${s.id}" title="${isNoPhotos ? "Unmark No Photos" : "Mark as No Photos"}">
+                ${isNoPhotos ? "No Photos ✓" : "No Photos"}
+              </button>
+              ${s.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" data-visit-id="${s.id}">Open ↗</a>` : "—"}
+            </div>
+          </td>
         </tr>
       `;
     })
@@ -352,6 +393,12 @@ function syncModalLikeButton(id) {
   els.modalLikeBtn.classList.toggle("active", isLiked);
   els.modalLikeBtn.querySelector(".heart-icon").textContent = isLiked ? "♥" : "♡";
   els.modalLikeText.textContent = isLiked ? "Liked (Click to Remove)" : "Add to Liked";
+}
+
+function syncModalNoPhotosButton(id) {
+  const isNoPhotos = noPhotosIds.has(id);
+  els.modalNoPhotosBtn.classList.toggle("active", isNoPhotos);
+  els.modalNoPhotosText.textContent = isNoPhotos ? "No Photos ✓ (Click to Unmark)" : "Mark No Photos";
 }
 
 function openModal(id) {
@@ -400,6 +447,7 @@ function openModal(id) {
   }
 
   syncModalLikeButton(id);
+  syncModalNoPhotosButton(id);
   els.detailModal.classList.remove("hidden");
 }
 
@@ -419,6 +467,7 @@ function resetFilters() {
   els.maxRentRange.value = "60000";
   els.maxRentLabel.textContent = "Any";
   els.minAreaSelect.value = "0";
+  els.noPhotosFilterSelect.value = "all";
   els.sortSelect.value = "proximity_rent";
   updateRentChips(60000);
   render();
@@ -447,7 +496,7 @@ function exportLikedCsv() {
 }
 
 function bindEvents() {
-  [els.searchInput, els.proximitySelect, els.platformSelect, els.furnishingSelect, els.posterSelect, els.minAreaSelect, els.sortSelect].forEach((el) => {
+  [els.searchInput, els.proximitySelect, els.platformSelect, els.furnishingSelect, els.posterSelect, els.minAreaSelect, els.noPhotosFilterSelect, els.sortSelect].forEach((el) => {
     el.addEventListener("input", render);
     el.addEventListener("change", render);
   });
@@ -499,6 +548,11 @@ function bindEvents() {
       markVisited(Number(visitLink.dataset.visitId));
       return;
     }
+    const noPhotosBtn = e.target.closest("[data-nophotos-id]");
+    if (noPhotosBtn) {
+      toggleNoPhotos(Number(noPhotosBtn.dataset.nophotosId));
+      return;
+    }
     const likeBtn = e.target.closest("[data-like-id]");
     if (likeBtn) {
       toggleLike(Number(likeBtn.dataset.likeId));
@@ -520,6 +574,10 @@ function bindEvents() {
 
   els.modalLikeBtn.addEventListener("click", () => {
     if (currentModalId != null) toggleLike(currentModalId);
+  });
+
+  els.modalNoPhotosBtn.addEventListener("click", () => {
+    if (currentModalId != null) toggleNoPhotos(currentModalId);
   });
 
   els.closeModalBtn.addEventListener("click", closeModal);

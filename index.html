@@ -130,6 +130,15 @@
           <option value="500">≥ 500 sq.ft</option>
         </select>
       </div>
+
+      <div class="filter-group">
+        <label for="noPhotosFilterSelect">Photo Status</label>
+        <select id="noPhotosFilterSelect">
+          <option value="all">All Listings</option>
+          <option value="hide">Hide Marked "No Photos"</option>
+          <option value="only">Only Marked "No Photos"</option>
+        </select>
+      </div>
     </aside>
 
     <section class="results-section">
@@ -198,10 +207,15 @@
       </div>
       <div id="modalBody" class="modal-body"></div>
       <div class="modal-footer">
-        <button id="modalLikeBtn" class="btn btn-liked" type="button">
-          <span class="heart-icon">♡</span>
-          <span id="modalLikeText">Add to Liked</span>
-        </button>
+        <div class="modal-footer-left">
+          <button id="modalLikeBtn" class="btn btn-liked" type="button">
+            <span class="heart-icon">♡</span>
+            <span id="modalLikeText">Add to Liked</span>
+          </button>
+          <button id="modalNoPhotosBtn" class="btn btn-nophotos" type="button">
+            <span id="modalNoPhotosText">Mark No Photos</span>
+          </button>
+        </div>
         <a id="modalExternalLink" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer">
           Open Original Listing ↗
         </a>
