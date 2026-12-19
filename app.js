@@ -1,7 +1,9 @@
 const LIKED_STORAGE_KEY = "zynga_bangalore_liked_studios_v1";
+const VISITED_STORAGE_KEY = "zynga_bangalore_visited_studios_v1";
 
 let allStudios = [];
-let likedIds = new Set(loadLikedIds());
+let likedIds = new Set(loadStoredIds(LIKED_STORAGE_KEY));
+let visitedIds = new Set(loadStoredIds(VISITED_STORAGE_KEY));
 let viewMode = "grid";
 let likedOnly = false;
 let currentModalId = null;
@@ -45,9 +47,9 @@ const els = {
   closeModalBtn: document.getElementById("closeModalBtn"),
 };
 
-function loadLikedIds() {
+function loadStoredIds(key) {
   try {
-    const raw = localStorage.getItem(LIKED_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -61,6 +63,17 @@ function saveLikedIds() {
     // ignore storage errors
   }
   updateLikedBadge();
+}
+
+function markVisited(id) {
+  if (!id || visitedIds.has(id)) return;
+  visitedIds.add(id);
+  try {
+    localStorage.setItem(VISITED_STORAGE_KEY, JSON.stringify([...visitedIds]));
+  } catch {
+    // ignore storage errors
+  }
+  render();
 }
 
 function updateLikedBadge() {
@@ -234,8 +247,9 @@ function renderCards(list) {
   els.cardsContainer.innerHTML = list
     .map((s) => {
       const isLiked = likedIds.has(s.id);
+      const isVisited = visitedIds.has(s.id);
       return `
-        <article class="studio-card" data-id="${s.id}">
+        <article class="studio-card ${isVisited ? "visited" : ""}" data-id="${s.id}">
           <div class="card-top">
             <div class="card-badges">
               <span class="tag tag-platform">${escapeHtml(s.platform)}</span>
@@ -271,7 +285,7 @@ function renderCards(list) {
           <p class="card-highlights">${escapeHtml(s.amenities_highlights || "")}</p>
           <div class="card-actions">
             <button class="btn btn-sm btn-ghost" type="button" data-detail-id="${s.id}">View Full Info</button>
-            ${s.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">Open Listing ↗</a>` : ""}
+            ${s.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" data-visit-id="${s.id}">Open Listing ↗</a>` : ""}
           </div>
         </article>
       `;
@@ -283,8 +297,9 @@ function renderTable(list) {
   els.tableBody.innerHTML = list
     .map((s) => {
       const isLiked = likedIds.has(s.id);
+      const isVisited = visitedIds.has(s.id);
       return `
-        <tr>
+        <tr class="${isVisited ? "visited" : ""}">
           <td>
             <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
               ${isLiked ? "♥" : "♡"}
@@ -302,7 +317,7 @@ function renderTable(list) {
           <td>${s.area_sqft ? s.area_sqft + " sq.ft" : "—"}</td>
           <td>${escapeHtml(s.furnishing || "—")}</td>
           <td>${escapeHtml(s.posted_by || "—")}</td>
-          <td>${s.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : "—"}</td>
+          <td>${s.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" data-visit-id="${s.id}">Open ↗</a>` : "—"}</td>
         </tr>
       `;
     })
@@ -377,8 +392,10 @@ function openModal(id) {
 
   if (s.url) {
     els.modalExternalLink.href = s.url;
+    els.modalExternalLink.dataset.visitId = String(s.id);
     els.modalExternalLink.classList.remove("hidden");
   } else {
+    delete els.modalExternalLink.dataset.visitId;
     els.modalExternalLink.classList.add("hidden");
   }
 
@@ -477,6 +494,11 @@ function bindEvents() {
   });
 
   document.addEventListener("click", (e) => {
+    const visitLink = e.target.closest("[data-visit-id]");
+    if (visitLink) {
+      markVisited(Number(visitLink.dataset.visitId));
+      return;
+    }
     const likeBtn = e.target.closest("[data-like-id]");
     if (likeBtn) {
       toggleLike(Number(likeBtn.dataset.likeId));
@@ -485,6 +507,14 @@ function bindEvents() {
     const detailBtn = e.target.closest("[data-detail-id]");
     if (detailBtn) {
       openModal(Number(detailBtn.dataset.detailId));
+    }
+  });
+
+  document.addEventListener("auxclick", (e) => {
+    if (e.button !== 1) return;
+    const visitLink = e.target.closest("[data-visit-id]");
+    if (visitLink) {
+      markVisited(Number(visitLink.dataset.visitId));
     }
   });
 

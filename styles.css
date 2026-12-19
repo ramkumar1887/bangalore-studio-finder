@@ -396,6 +396,16 @@ h1 {
   box-shadow: var(--shadow-md);
 }
 
+.studio-card.visited {
+  background: #fefce8;
+  border-color: #facc15;
+}
+
+.studio-card.visited .card-metrics {
+  background: #fef9c3;
+  border-color: #fde047;
+}
+
 .card-top {
   display: flex;
   justify-content: space-between;
@@ -578,6 +588,14 @@ h1 {
 
 .studios-table tr:hover td {
   background: #f8fafc;
+}
+
+.studios-table tr.visited td {
+  background: #fefce8;
+}
+
+.studios-table tr.visited:hover td {
+  background: #fef9c3;
 }
 
 /* Modal */
