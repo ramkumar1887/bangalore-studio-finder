@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bangalore 1RK & Studio Finder — Zynga Internship</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="container hero-inner">
+      <div class="hero-top">
+        <div>
+          <div class="badge-row">
+            <span class="pill pill-accent">Zynga Internship • Starts Jan 11</span>
+            <span class="pill pill-subtle">Prestige Falcon Tower, Brunton Rd / MG Rd (560025)</span>
+          </div>
+          <h1>Bangalore 1RK &amp; Studio Apartment Finder</h1>
+          <p class="subtitle">
+            245 live listings aggregated across 99acres, MagicBricks, NoBroker, Housing.com, ZoloStays, NestAway &amp; Colive.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <button id="toggleLikedOnlyBtn" class="btn btn-liked" type="button" aria-pressed="false">
+            <span class="heart-icon">♥</span>
+            <span>Liked</span>
+            <span id="likedBadge" class="count-chip">0</span>
+          </button>
+          <button id="exportLikedBtn" class="btn btn-outline" type="button" title="Download your liked studios as CSV">
+            Export Liked CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Listings</div>
+          <div id="statTotal" class="stat-value">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Showing Now</div>
+          <div id="statShowing" class="stat-value">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Near Office (&lt;2.5 km)</div>
+          <div id="statTier1" class="stat-value">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Median Rent (Filtered)</div>
+          <div id="statMedianRent" class="stat-value">—</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <aside class="filters-panel" aria-label="Filters">
+      <div class="filters-header">
+        <h2>Filters</h2>
+        <button id="resetFiltersBtn" class="btn-link" type="button">Reset all</button>
+      </div>
+
+      <div class="filter-group">
+        <label for="searchInput">Search</label>
+        <input id="searchInput" type="search" placeholder="Locality, building, amenity, owner..." />
+      </div>
+
+      <div class="filter-group">
+        <label for="proximitySelect">Proximity to Zynga (MG Rd)</label>
+        <select id="proximitySelect">
+          <option value="all">All Distances</option>
+          <option value="Tier 1">Tier 1 (&lt;2.5 km — MG Rd, Ashok Nagar, Richmond, Ulsoor, Shanthinagar)</option>
+          <option value="Tier 2">Tier 2 (2.5–6 km — Indiranagar, Domlur, Koramangala)</option>
+          <option value="Tier 3">Tier 3 (&gt;6 km — Outer Bangalore)</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="platformSelect">Platform</label>
+        <select id="platformSelect">
+          <option value="all">All Platforms</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="furnishingSelect">Furnishing</label>
+        <select id="furnishingSelect">
+          <option value="all">Any Furnishing</option>
+          <option value="fully">Fully Furnished</option>
+          <option value="semi">Semi-Furnished</option>
+          <option value="unfurnished">Unfurnished</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="posterSelect">Posted By</label>
+        <select id="posterSelect">
+          <option value="all">Anyone (Owner / Broker / Co-living)</option>
+          <option value="owner">Owner / Zero Brokerage</option>
+          <option value="broker">Broker / Dealer</option>
+          <option value="coliving">Co-living (Zolo / NestAway / Colive)</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <div class="label-row">
+          <label for="maxRentRange">Max Monthly Rent</label>
+          <span id="maxRentLabel" class="range-val">Any</span>
+        </div>
+        <input id="maxRentRange" type="range" min="5000" max="60000" step="1000" value="60000" />
+        <div class="quick-chips" id="rentQuickChips">
+          <button type="button" class="chip" data-rent="12000">≤₹12k</button>
+          <button type="button" class="chip" data-rent="15000">≤₹15k</button>
+          <button type="button" class="chip" data-rent="20000">≤₹20k</button>
+          <button type="button" class="chip" data-rent="25000">≤₹25k</button>
+          <button type="button" class="chip active" data-rent="60000">Any</button>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <label for="minAreaSelect">Min Area (sq.ft)</label>
+        <select id="minAreaSelect">
+          <option value="0">Any Size</option>
+          <option value="200">≥ 200 sq.ft</option>
+          <option value="300">≥ 300 sq.ft</option>
+          <option value="400">≥ 400 sq.ft</option>
+          <option value="500">≥ 500 sq.ft</option>
+        </select>
+      </div>
+    </aside>
+
+    <section class="results-section">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span id="resultsCountText" class="results-count">Loading listings...</span>
+        </div>
+        <div class="toolbar-right">
+          <div class="sort-wrap">
+            <label for="sortSelect">Sort by:</label>
+            <select id="sortSelect">
+              <option value="proximity_rent">Closest to Zynga + Lowest Rent</option>
+              <option value="rent_asc">Rent: Low to High</option>
+              <option value="rent_desc">Rent: High to Low</option>
+              <option value="area_desc">Area: Largest First</option>
+              <option value="area_asc">Area: Smallest First</option>
+              <option value="platform_asc">Platform (A–Z)</option>
+            </select>
+          </div>
+          <div class="view-toggle" role="group" aria-label="View mode">
+            <button id="gridViewBtn" class="view-btn active" type="button" title="Card Grid View">Cards</button>
+            <button id="tableViewBtn" class="view-btn" type="button" title="Table View">Table</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="cardsContainer" class="cards-grid"></div>
+      <div id="tableContainer" class="table-wrap hidden">
+        <table class="studios-table">
+          <thead>
+            <tr>
+              <th>Like</th>
+              <th>Title &amp; Locality</th>
+              <th>Platform</th>
+              <th>Proximity</th>
+              <th>Rent / Mo</th>
+              <th>Deposit</th>
+              <th>Area</th>
+              <th>Furnishing</th>
+              <th>Posted By</th>
+              <th>Link</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+
+      <div id="emptyState" class="empty-state hidden">
+        <h3>No studios match your current filters</h3>
+        <p>Try increasing the max rent, switching proximity to "All Distances", or resetting filters.</p>
+        <button id="emptyResetBtn" class="btn btn-primary" type="button">Reset Filters</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div id="modalBadges" class="badge-row"></div>
+          <h2 id="modalTitle">Studio Details</h2>
+          <p id="modalLocality" class="modal-locality"></p>
+        </div>
+        <button id="closeModalBtn" class="modal-close" type="button" aria-label="Close modal">×</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <button id="modalLikeBtn" class="btn btn-liked" type="button">
+          <span class="heart-icon">♡</span>
+          <span id="modalLikeText">Add to Liked</span>
+        </button>
+        <a id="modalExternalLink" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer">
+          Open Original Listing ↗
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

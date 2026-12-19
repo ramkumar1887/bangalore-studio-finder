@@ -1,0 +1,12 @@
+{
+  "name": "bangalore-studio-finder",
+  "version": "1.0.0",
+  "description": "Interactive 1RK & Studio Apartment Finder for Bangalore (Zynga Internship - Prestige Falcon Tower, MG Road)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
