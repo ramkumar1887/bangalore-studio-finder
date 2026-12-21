@@ -595,7 +595,7 @@ async function init() {
   updateLikedBadge();
   bindEvents();
 
-  const res = await fetch("studios.json");
+  const res = await fetch("studios.json?v=241", { cache: "no-store" });
   allStudios = await res.json();
 
   // Populate platform dropdown
