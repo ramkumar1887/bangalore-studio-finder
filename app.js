@@ -8,6 +8,7 @@ let visitedIds = new Set(loadStoredIds(VISITED_STORAGE_KEY));
 let noPhotosIds = new Set(loadStoredIds(NO_PHOTOS_STORAGE_KEY));
 let viewMode = "grid";
 let likedOnly = false;
+let sectionMode = "all"; // "all" | "new_built"
 let currentModalId = null;
 
 // DOM elements
@@ -16,6 +17,12 @@ const els = {
   statShowing: document.getElementById("statShowing"),
   statTier1: document.getElementById("statTier1"),
   statMedianRent: document.getElementById("statMedianRent"),
+  heroSubtitle: document.getElementById("heroSubtitle"),
+  tabAllBtn: document.getElementById("tabAllBtn"),
+  tabNewBuiltBtn: document.getElementById("tabNewBuiltBtn"),
+  tabAllCount: document.getElementById("tabAllCount"),
+  tabNewBuiltCount: document.getElementById("tabNewBuiltCount"),
+  newBuiltBanner: document.getElementById("newBuiltBanner"),
   likedBadge: document.getElementById("likedBadge"),
   toggleLikedOnlyBtn: document.getElementById("toggleLikedOnlyBtn"),
   exportLikedBtn: document.getElementById("exportLikedBtn"),
@@ -181,6 +188,7 @@ function getFilteredAndSorted() {
   const sortBy = els.sortSelect.value;
 
   const filtered = allStudios.filter((s) => {
+    if (sectionMode === "new_built" && !s.is_newly_built) return false;
     if (likedOnly && !likedIds.has(s.id)) return false;
     if (noPhotosFilter === "hide" && noPhotosIds.has(s.id)) return false;
     if (noPhotosFilter === "only" && !noPhotosIds.has(s.id)) return false;
@@ -275,12 +283,14 @@ function renderCards(list) {
       const isLiked = likedIds.has(s.id);
       const isVisited = visitedIds.has(s.id);
       const isNoPhotos = noPhotosIds.has(s.id);
+      const isNewBuilt = Boolean(s.is_newly_built);
       return `
         <article class="studio-card ${isVisited ? "visited" : ""}" data-id="${s.id}">
           <div class="card-top">
             <div class="card-badges">
               <span class="tag tag-platform">${escapeHtml(s.platform)}</span>
               <span class="tag ${tierClass(s.proximity_tier)}">${escapeHtml(shortTierLabel(s.proximity_tier))}</span>
+              ${isNewBuilt ? `<span class="tag tag-newbuilt">0–1 Yr Built</span>` : ""}
               ${isNoPhotos ? `<span class="tag tag-nophotos">No Photos</span>` : ""}
             </div>
             <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
@@ -332,6 +342,7 @@ function renderTable(list) {
       const isLiked = likedIds.has(s.id);
       const isVisited = visitedIds.has(s.id);
       const isNoPhotos = noPhotosIds.has(s.id);
+      const isNewBuilt = Boolean(s.is_newly_built);
       return `
         <tr class="${isVisited ? "visited" : ""}">
           <td>
@@ -340,7 +351,7 @@ function renderTable(list) {
             </button>
           </td>
           <td>
-            <strong>${escapeHtml(s.title)}</strong> ${isNoPhotos ? `<span class="tag tag-nophotos">No Photos</span>` : ""}<br />
+            <strong>${escapeHtml(s.title)}</strong> ${isNewBuilt ? `<span class="tag tag-newbuilt">0–1 Yr Built</span>` : ""} ${isNoPhotos ? `<span class="tag tag-nophotos">No Photos</span>` : ""}<br />
             <span style="color: var(--text-muted); font-size: 12px;">${escapeHtml(s.locality)}</span><br />
             <button class="btn-link" type="button" data-detail-id="${s.id}">Full details</button>
           </td>
@@ -409,6 +420,7 @@ function openModal(id) {
   els.modalBadges.innerHTML = `
     <span class="tag tag-platform">${escapeHtml(s.platform)}</span>
     <span class="tag ${tierClass(s.proximity_tier)}">${escapeHtml(s.proximity_tier || "")}</span>
+    ${s.is_newly_built ? `<span class="tag tag-newbuilt">0–1 Yr Built</span>` : ""}
   `;
   els.modalTitle.textContent = s.title;
   els.modalLocality.textContent = s.locality;
@@ -418,6 +430,7 @@ function openModal(id) {
     ["Security Deposit", s.deposit || "Not specified"],
     ["Area", s.area_sqft ? `${s.area_sqft} sq.ft` : "Not specified"],
     ["Furnishing", s.furnishing || "Not specified"],
+    ["Property Age", s.property_age || (s.is_newly_built ? "0–1 Years (Newly Built)" : "Not specified")],
     ["Floor / Building", s.floor_info || "Not specified"],
     ["Availability", s.availability || "Not specified"],
     ["Preferred Tenants", s.preferred_tenants || "Not specified"],
@@ -528,6 +541,26 @@ function bindEvents() {
   els.resetFiltersBtn.addEventListener("click", resetFilters);
   els.emptyResetBtn.addEventListener("click", resetFilters);
 
+  els.tabAllBtn.addEventListener("click", () => {
+    sectionMode = "all";
+    els.tabAllBtn.classList.add("active");
+    els.tabNewBuiltBtn.classList.remove("active");
+    els.tabAllBtn.setAttribute("aria-selected", "true");
+    els.tabNewBuiltBtn.setAttribute("aria-selected", "false");
+    els.newBuiltBanner.classList.add("hidden");
+    render();
+  });
+
+  els.tabNewBuiltBtn.addEventListener("click", () => {
+    sectionMode = "new_built";
+    els.tabNewBuiltBtn.classList.add("active");
+    els.tabAllBtn.classList.remove("active");
+    els.tabNewBuiltBtn.setAttribute("aria-selected", "true");
+    els.tabAllBtn.setAttribute("aria-selected", "false");
+    els.newBuiltBanner.classList.remove("hidden");
+    render();
+  });
+
   els.gridViewBtn.addEventListener("click", () => {
     viewMode = "grid";
     els.gridViewBtn.classList.add("active");
@@ -595,8 +628,14 @@ async function init() {
   updateLikedBadge();
   bindEvents();
 
-  const res = await fetch("studios.json?v=241", { cache: "no-store" });
+  const res = await fetch("studios.json?v=309", { cache: "no-store" });
   allStudios = await res.json();
+
+  els.tabAllCount.textContent = String(allStudios.length);
+  els.tabNewBuiltCount.textContent = String(allStudios.filter((s) => s.is_newly_built).length);
+  if (els.heroSubtitle) {
+    els.heroSubtitle.textContent = `${allStudios.length} live listings aggregated across 99acres, MagicBricks, NoBroker, Housing.com, ZoloStays, NestAway & Colive.`;
+  }
 
   // Populate platform dropdown
   const platforms = [...new Set(allStudios.map((s) => s.platform).filter(Boolean))].sort();

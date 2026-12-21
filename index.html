@@ -19,8 +19,8 @@
             <span class="pill pill-subtle">Prestige Falcon Tower, Brunton Rd / MG Rd (560025)</span>
           </div>
           <h1>Bangalore 1RK &amp; Studio Apartment Finder</h1>
-          <p class="subtitle">
-            241 live listings aggregated across 99acres, MagicBricks, NoBroker, Housing.com, ZoloStays, NestAway &amp; Colive.
+          <p id="heroSubtitle" class="subtitle">
+            309 live listings aggregated across 99acres, MagicBricks, NoBroker, Housing.com, ZoloStays, NestAway &amp; Colive.
           </p>
         </div>
         <div class="hero-actions">
@@ -142,6 +142,19 @@
     </aside>
 
     <section class="results-section">
+      <div class="section-tabs" role="tablist" aria-label="Property Sections">
+        <button id="tabAllBtn" class="section-tab active" type="button" role="tab" aria-selected="true">
+          All Studios <span id="tabAllCount" class="tab-count">0</span>
+        </button>
+        <button id="tabNewBuiltBtn" class="section-tab section-tab-new" type="button" role="tab" aria-selected="false">
+          ✨ 0–1 Yr Newly Built <span id="tabNewBuiltCount" class="tab-count">0</span>
+        </button>
+      </div>
+
+      <div id="newBuiltBanner" class="new-built-banner hidden">
+        <strong>0–1 Year Old (Newly Built) Apartments &amp; 1RKs</strong> — Verified &lt;1 year / Newly Constructed / Fresh Construction listings across Bangalore from 99acres, Housing.com, MagicBricks &amp; NoBroker.
+      </div>
+
       <div class="toolbar">
         <div class="toolbar-left">
           <span id="resultsCountText" class="results-count">Loading listings...</span>
