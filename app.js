@@ -1,4 +1,5 @@
 const LIKED_STORAGE_KEY = "zynga_bangalore_liked_studios_v1";
+const STARRED_STORAGE_KEY = "zynga_bangalore_starred_studios_v1";
 const VISITED_STORAGE_KEY = "zynga_bangalore_visited_studios_v1";
 const NO_PHOTOS_STORAGE_KEY = "zynga_bangalore_no_photos_studios_v1";
 const MERGED_GROUPS_STORAGE_KEY = "zynga_bangalore_merged_groups_v1";
@@ -8,6 +9,7 @@ const OWNER_NOTES_STORAGE_KEY = "zynga_bangalore_owner_notes_v1";
 
 let allStudios = [];
 let likedIds = new Set(loadStoredIds(LIKED_STORAGE_KEY));
+let starredIds = new Set(loadStoredIds(STARRED_STORAGE_KEY));
 let visitedIds = new Set(loadStoredIds(VISITED_STORAGE_KEY));
 let noPhotosIds = new Set(loadStoredIds(NO_PHOTOS_STORAGE_KEY));
 let deletedIds = new Set(loadStoredIds(DELETED_STORAGE_KEY));
@@ -18,6 +20,7 @@ let editingPhoneId = null;
 let selectedForMerge = new Set();
 let viewMode = "grid";
 let likedOnly = false;
+let starredOnly = false;
 let sectionMode = "all"; // "all" | "new_built"
 let currentModalId = null;
 
@@ -35,6 +38,8 @@ const els = {
   newBuiltBanner: document.getElementById("newBuiltBanner"),
   likedBadge: document.getElementById("likedBadge"),
   toggleLikedOnlyBtn: document.getElementById("toggleLikedOnlyBtn"),
+  starredBadge: document.getElementById("starredBadge"),
+  toggleStarredOnlyBtn: document.getElementById("toggleStarredOnlyBtn"),
   exportLikedBtn: document.getElementById("exportLikedBtn"),
   resetFiltersBtn: document.getElementById("resetFiltersBtn"),
   emptyResetBtn: document.getElementById("emptyResetBtn"),
@@ -63,6 +68,8 @@ const els = {
   modalBody: document.getElementById("modalBody"),
   modalLikeBtn: document.getElementById("modalLikeBtn"),
   modalLikeText: document.getElementById("modalLikeText"),
+  modalStarBtn: document.getElementById("modalStarBtn"),
+  modalStarText: document.getElementById("modalStarText"),
   modalNoPhotosBtn: document.getElementById("modalNoPhotosBtn"),
   modalNoPhotosText: document.getElementById("modalNoPhotosText"),
   modalUnmergeBtn: document.getElementById("modalUnmergeBtn"),
@@ -251,6 +258,10 @@ function isGroupLiked(item) {
   return getMemberIds(item).some((id) => likedIds.has(id));
 }
 
+function isGroupStarred(item) {
+  return getMemberIds(item).some((id) => starredIds.has(id));
+}
+
 function isGroupVisited(item) {
   return getMemberIds(item).some((id) => visitedIds.has(id));
 }
@@ -355,6 +366,28 @@ function toggleNoPhotos(id) {
 
 function updateLikedBadge() {
   els.likedBadge.textContent = String(likedIds.size);
+}
+
+function updateStarredBadge() {
+  if (els.starredBadge) els.starredBadge.textContent = String(starredIds.size);
+}
+
+function toggleStar(id) {
+  if (starredIds.has(id)) {
+    starredIds.delete(id);
+  } else {
+    starredIds.add(id);
+  }
+  try {
+    localStorage.setItem(STARRED_STORAGE_KEY, JSON.stringify([...starredIds]));
+  } catch {
+    // ignore storage errors
+  }
+  updateStarredBadge();
+  render();
+  if (currentModalId === id) {
+    syncModalStarButton(id);
+  }
 }
 
 function toggleLike(id) {
@@ -499,6 +532,7 @@ function getFilteredAndSorted() {
   const filtered = displayStudios.filter((s) => {
     if (sectionMode === "new_built" && !s.is_newly_built) return false;
     if (likedOnly && !isGroupLiked(s)) return false;
+    if (starredOnly && !isGroupStarred(s)) return false;
     if (noPhotosFilter === "hide" && isGroupNoPhotos(s)) return false;
     if (noPhotosFilter === "only" && !isGroupNoPhotos(s)) return false;
     if (prox !== "all" && !(s.proximity_tier || "").startsWith(prox)) return false;
@@ -582,15 +616,20 @@ function updateStats(filtered) {
     els.statMedianRent.textContent = "₹" + med.toLocaleString("en-IN");
   }
 
-  els.resultsCountText.textContent = likedOnly
-    ? `Showing ${filtered.length} liked studio${filtered.length === 1 ? "" : "s"}`
-    : `Showing ${filtered.length} of ${activeTotal} studios`;
+  els.resultsCountText.textContent = starredOnly && likedOnly
+    ? `Showing ${filtered.length} favorited & liked studio${filtered.length === 1 ? "" : "s"}`
+    : starredOnly
+      ? `Showing ${filtered.length} favorite studio${filtered.length === 1 ? "" : "s"}`
+      : likedOnly
+        ? `Showing ${filtered.length} liked studio${filtered.length === 1 ? "" : "s"}`
+        : `Showing ${filtered.length} of ${activeTotal} studios`;
 }
 
 function renderCards(list) {
   els.cardsContainer.innerHTML = list
     .map((s) => {
       const isLiked = isGroupLiked(s);
+      const isStarred = isGroupStarred(s);
       const isVisited = isGroupVisited(s);
       const isNoPhotos = isGroupNoPhotos(s);
       const isNewBuilt = Boolean(s.is_newly_built);
@@ -611,6 +650,9 @@ function renderCards(list) {
                 <input type="checkbox" data-merge-select="${s.id}" ${isSelected ? "checked" : ""} />
                 <span>Merge</span>
               </label>
+              <button class="star-icon-btn ${isStarred ? "starred" : ""}" type="button" data-star-id="${s.id}" title="${isStarred ? "Remove from favorites" : "Add to favorites"}">
+                ${isStarred ? "★" : "☆"}
+              </button>
               <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
                 ${isLiked ? "♥" : "♡"}
               </button>
@@ -663,6 +705,7 @@ function renderTable(list) {
   els.tableBody.innerHTML = list
     .map((s) => {
       const isLiked = isGroupLiked(s);
+      const isStarred = isGroupStarred(s);
       const isVisited = isGroupVisited(s);
       const isNoPhotos = isGroupNoPhotos(s);
       const isNewBuilt = Boolean(s.is_newly_built);
@@ -673,6 +716,12 @@ function renderTable(list) {
           <td>
             <div class="card-actions-right">
               <input type="checkbox" data-merge-select="${s.id}" ${isSelected ? "checked" : ""} title="Select to merge duplicates" />
+              <button class="star-icon-btn ${isStarred ? "starred" : ""}" type="button" data-star-id="${s.id}" title="${isStarred ? "Remove from favorites" : "Add to favorites"}">
+                ${isStarred ? "★" : "☆"}
+              </button>
+              <button class="star-icon-btn ${isStarred ? "starred" : ""}" type="button" data-star-id="${s.id}" title="${isStarred ? "Remove from favorites" : "Add to favorites"}">
+                ${isStarred ? "★" : "☆"}
+              </button>
               <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
                 ${isLiked ? "♥" : "♡"}
               </button>
@@ -811,6 +860,13 @@ function syncModalLikeButton(id) {
   els.modalLikeText.textContent = isLiked ? "Liked (Click to Remove)" : "Add to Liked";
 }
 
+function syncModalStarButton(id) {
+  const isStarred = starredIds.has(id);
+  els.modalStarBtn.classList.toggle("active", isStarred);
+  els.modalStarBtn.querySelector(".star-icon").textContent = isStarred ? "★" : "☆";
+  els.modalStarText.textContent = isStarred ? "Favorited (Click to Remove)" : "Add to Favorites";
+}
+
 function syncModalNoPhotosButton(id) {
   const isNoPhotos = noPhotosIds.has(id);
   els.modalNoPhotosBtn.classList.toggle("active", isNoPhotos);
@@ -898,6 +954,7 @@ function openModal(id) {
   }
 
   syncModalLikeButton(id);
+  syncModalStarButton(id);
   syncModalNoPhotosButton(id);
   els.detailModal.classList.remove("hidden");
 }
@@ -909,7 +966,9 @@ function closeModal() {
 
 function resetFilters() {
   likedOnly = false;
+  starredOnly = false;
   els.toggleLikedOnlyBtn.setAttribute("aria-pressed", "false");
+  if (els.toggleStarredOnlyBtn) els.toggleStarredOnlyBtn.setAttribute("aria-pressed", "false");
   els.searchInput.value = "";
   els.proximitySelect.value = "all";
   els.platformSelect.value = "all";
@@ -979,6 +1038,12 @@ function bindEvents() {
   els.toggleLikedOnlyBtn.addEventListener("click", () => {
     likedOnly = !likedOnly;
     els.toggleLikedOnlyBtn.setAttribute("aria-pressed", String(likedOnly));
+    render();
+  });
+
+  els.toggleStarredOnlyBtn.addEventListener("click", () => {
+    starredOnly = !starredOnly;
+    els.toggleStarredOnlyBtn.setAttribute("aria-pressed", String(starredOnly));
     render();
   });
 
@@ -1104,6 +1169,11 @@ function bindEvents() {
       toggleNoPhotos(Number(noPhotosBtn.dataset.nophotosId));
       return;
     }
+    const starBtn = e.target.closest("[data-star-id]");
+    if (starBtn) {
+      toggleStar(Number(starBtn.dataset.starId));
+      return;
+    }
     const likeBtn = e.target.closest("[data-like-id]");
     if (likeBtn) {
       toggleLike(Number(likeBtn.dataset.likeId));
@@ -1132,6 +1202,10 @@ function bindEvents() {
     if (currentModalId != null) toggleLike(currentModalId);
   });
 
+  els.modalStarBtn.addEventListener("click", () => {
+    if (currentModalId != null) toggleStar(currentModalId);
+  });
+
   els.modalNoPhotosBtn.addEventListener("click", () => {
     if (currentModalId != null) toggleNoPhotos(currentModalId);
   });
@@ -1149,6 +1223,7 @@ function bindEvents() {
 
 async function init() {
   updateLikedBadge();
+  updateStarredBadge();
   bindEvents();
 
   const res = await fetch("studios.json?v=390", { cache: "no-store" });

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <header class="hero">
@@ -24,6 +24,11 @@
           </p>
         </div>
         <div class="hero-actions">
+          <button id="toggleStarredOnlyBtn" class="btn btn-starred" type="button" aria-pressed="false">
+            <span class="star-icon">★</span>
+            <span>Favorites</span>
+            <span id="starredBadge" class="count-chip">0</span>
+          </button>
           <button id="toggleLikedOnlyBtn" class="btn btn-liked" type="button" aria-pressed="false">
             <span class="heart-icon">♥</span>
             <span>Liked</span>
@@ -227,6 +232,10 @@
       <div id="modalBody" class="modal-body"></div>
       <div class="modal-footer">
         <div class="modal-footer-left">
+          <button id="modalStarBtn" class="btn btn-starred" type="button">
+            <span class="star-icon">☆</span>
+            <span id="modalStarText">Add to Favorites</span>
+          </button>
           <button id="modalLikeBtn" class="btn btn-liked" type="button">
             <span class="heart-icon">♡</span>
             <span id="modalLikeText">Add to Liked</span>
@@ -257,6 +266,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
