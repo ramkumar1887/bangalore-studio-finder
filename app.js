@@ -4,6 +4,7 @@ const NO_PHOTOS_STORAGE_KEY = "zynga_bangalore_no_photos_studios_v1";
 const MERGED_GROUPS_STORAGE_KEY = "zynga_bangalore_merged_groups_v1";
 const CUSTOM_PHONES_STORAGE_KEY = "zynga_bangalore_custom_phones_v1";
 const DELETED_STORAGE_KEY = "zynga_bangalore_deleted_studios_v1";
+const OWNER_NOTES_STORAGE_KEY = "zynga_bangalore_owner_notes_v1";
 
 let allStudios = [];
 let likedIds = new Set(loadStoredIds(LIKED_STORAGE_KEY));
@@ -12,6 +13,7 @@ let noPhotosIds = new Set(loadStoredIds(NO_PHOTOS_STORAGE_KEY));
 let deletedIds = new Set(loadStoredIds(DELETED_STORAGE_KEY));
 let mergedGroups = loadMergedGroups();
 let customPhones = loadCustomPhones();
+let ownerNotes = loadOwnerNotes();
 let editingPhoneId = null;
 let selectedForMerge = new Set();
 let viewMode = "grid";
@@ -103,6 +105,39 @@ function loadCustomPhones() {
   } catch {
     return {};
   }
+}
+
+function loadOwnerNotes() {
+  try {
+    const raw = localStorage.getItem(OWNER_NOTES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveOwnerNotes(id, noteObj) {
+  ownerNotes[String(id)] = noteObj;
+  try {
+    localStorage.setItem(OWNER_NOTES_STORAGE_KEY, JSON.stringify(ownerNotes));
+  } catch {
+    // ignore storage errors
+  }
+  if (noteObj.phone !== undefined) {
+    const cleaned = String(noteObj.phone || "").trim();
+    if (cleaned) {
+      customPhones[String(id)] = cleaned;
+    } else {
+      delete customPhones[String(id)];
+    }
+    try {
+      localStorage.setItem(CUSTOM_PHONES_STORAGE_KEY, JSON.stringify(customPhones));
+    } catch {
+      // ignore
+    }
+  }
+  render();
 }
 
 function saveCustomPhone(id, phone) {
@@ -695,6 +730,80 @@ function render() {
   }
 }
 
+function isMissingVal(v) {
+  if (v === null || v === undefined) return true;
+  const t = String(v).trim().toLowerCase();
+  return !t || t === "not specified" || t === "not specified on card" || t === "not expanded" || t === "not stated" || t === "—" || t === "-";
+}
+
+function renderOwnerChecklistHtml(s, phones) {
+  const note = ownerNotes[String(s.id)] || {};
+  const missing = [];
+  if (phones.length === 0 && isMissingVal(note.phone)) missing.push("Phone #");
+  if (isMissingVal(s.deposit) && isMissingVal(note.deposit_deduction)) missing.push("Deposit & Move-out Deduction");
+  else if (isMissingVal(note.deposit_deduction)) missing.push("Deposit Deduction on Leaving");
+  if (isMissingVal(s.furnishing) && isMissingVal(note.provided)) missing.push("Furnishing / What's Provided");
+  else if (isMissingVal(note.provided)) missing.push("Exact Items Provided");
+  if (isMissingVal(note.not_provided)) missing.push("What's NOT Provided / Restrictions");
+  if (isMissingVal(note.utilities)) missing.push("Electricity / Water / Maint.");
+  if (isMissingVal(note.lockin_notice)) missing.push("Lock-in & Notice Period");
+  if (isMissingVal(note.guest_policy)) missing.push("Weekend Guest / Girlfriend Policy");
+  if (isMissingVal(s.availability)) missing.push("Exact Move-in Date");
+
+  const missingPillsHtml = missing.length
+    ? `<div class="missing-pills">${missing.map((m) => `<span class="missing-pill">Ask: ${escapeHtml(m)}</span>`).join("")}</div>`
+    : `<div class="missing-pills"><span class="tag tag-newbuilt">All basic questions answered ✓</span></div>`;
+
+  return `
+    <div class="checklist-card">
+      <div class="checklist-header">
+        <span class="checklist-title">📋 Missing Info &amp; Owner Call Checklist (Update &amp; Save)</span>
+      </div>
+      ${missingPillsHtml}
+      <form id="ownerChecklistForm" data-checklist-id="${s.id}">
+        <div class="checklist-grid">
+          <div class="checklist-field">
+            <label>Owner / Contact Phone #</label>
+            <input name="phone" type="tel" value="${escapeHtml(note.phone ?? customPhones[String(s.id)] ?? (phones[0] || ""))}" placeholder="e.g. 9876543210" />
+          </div>
+          <div class="checklist-field">
+            <label>Deposit Deduction When Leaving</label>
+            <input name="deposit_deduction" type="text" value="${escapeHtml(note.deposit_deduction || "")}" placeholder="e.g. 1 mo painting, or actuals only" />
+          </div>
+          <div class="checklist-field full">
+            <label>What IS Provided (Bed, Fridge, Washing Machine, Kitchen, WiFi, etc.)</label>
+            <input name="provided" type="text" value="${escapeHtml(note.provided || "")}" placeholder="e.g. Cot, mattress, cupboard, geyser, WiFi, gas stove" />
+          </div>
+          <div class="checklist-field full">
+            <label>What is NOT Provided / Restrictions</label>
+            <input name="not_provided" type="text" value="${escapeHtml(note.not_provided || "")}" placeholder="e.g. No washing machine, no fridge, no car parking" />
+          </div>
+          <div class="checklist-field">
+            <label>Electricity / Water / Maintenance</label>
+            <input name="utilities" type="text" value="${escapeHtml(note.utilities || "")}" placeholder="e.g. Water incl., elec ₹8/unit" />
+          </div>
+          <div class="checklist-field">
+            <label>Lock-in &amp; Notice Period</label>
+            <input name="lockin_notice" type="text" value="${escapeHtml(note.lockin_notice || "")}" placeholder="e.g. 3 mo lock-in, 1 mo notice" />
+          </div>
+          <div class="checklist-field full">
+            <label>Weekend Guest / Girlfriend Stay Policy</label>
+            <input name="guest_policy" type="text" value="${escapeHtml(note.guest_policy || "")}" placeholder="e.g. Allowed on weekends, no owner interference" />
+          </div>
+          <div class="checklist-field full">
+            <label>Other Call Notes</label>
+            <textarea name="notes" rows="2" placeholder="Visit time, rent negotiation, exact address...">${escapeHtml(note.notes || "")}</textarea>
+          </div>
+        </div>
+        <div class="checklist-actions">
+          <span id="checklistSaveMsg" class="save-status-msg"></span>
+          <button class="btn btn-sm btn-primary" type="submit">Save Call Details</button>
+        </div>
+      </form>
+    </div>
+  `;
+}
+
 function syncModalLikeButton(id) {
   const isLiked = likedIds.has(id);
   els.modalLikeBtn.classList.toggle("active", isLiked);
@@ -773,7 +882,9 @@ function openModal(id) {
         </div>
       `
       )
-      .join("") + mergedHtml;
+      .join("") +
+    mergedHtml +
+    renderOwnerChecklistHtml(s, phones);
 
   els.modalUnmergeBtn.classList.toggle("hidden", !(s.merged_members && s.merged_members.length > 1));
 
@@ -935,6 +1046,26 @@ function bindEvents() {
   els.restoreDeletedBtn.addEventListener("click", restoreDeletedCards);
 
   document.addEventListener("submit", (e) => {
+    const checklistForm = e.target.closest("#ownerChecklistForm");
+    if (checklistForm) {
+      e.preventDefault();
+      const id = Number(checklistForm.dataset.checklistId);
+      const fd = new FormData(checklistForm);
+      saveOwnerNotes(id, {
+        phone: fd.get("phone"),
+        deposit_deduction: fd.get("deposit_deduction"),
+        provided: fd.get("provided"),
+        not_provided: fd.get("not_provided"),
+        utilities: fd.get("utilities"),
+        lockin_notice: fd.get("lockin_notice"),
+        guest_policy: fd.get("guest_policy"),
+        notes: fd.get("notes"),
+      });
+      openModal(id);
+      const msgEl = document.getElementById("checklistSaveMsg");
+      if (msgEl) msgEl.textContent = "Saved ✓";
+      return;
+    }
     const phoneForm = e.target.closest("[data-phone-form]");
     if (phoneForm) {
       e.preventDefault();
