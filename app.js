@@ -2,12 +2,15 @@ const LIKED_STORAGE_KEY = "zynga_bangalore_liked_studios_v1";
 const VISITED_STORAGE_KEY = "zynga_bangalore_visited_studios_v1";
 const NO_PHOTOS_STORAGE_KEY = "zynga_bangalore_no_photos_studios_v1";
 const MERGED_GROUPS_STORAGE_KEY = "zynga_bangalore_merged_groups_v1";
+const CUSTOM_PHONES_STORAGE_KEY = "zynga_bangalore_custom_phones_v1";
 
 let allStudios = [];
 let likedIds = new Set(loadStoredIds(LIKED_STORAGE_KEY));
 let visitedIds = new Set(loadStoredIds(VISITED_STORAGE_KEY));
 let noPhotosIds = new Set(loadStoredIds(NO_PHOTOS_STORAGE_KEY));
 let mergedGroups = loadMergedGroups();
+let customPhones = loadCustomPhones();
+let editingPhoneId = null;
 let selectedForMerge = new Set();
 let viewMode = "grid";
 let likedOnly = false;
@@ -83,6 +86,35 @@ function loadMergedGroups() {
     return Array.isArray(parsed) ? parsed.filter((g) => Array.isArray(g) && g.length > 1) : [];
   } catch {
     return [];
+  }
+}
+
+function loadCustomPhones() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_PHONES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCustomPhone(id, phone) {
+  const cleaned = String(phone || "").trim();
+  if (cleaned) {
+    customPhones[String(id)] = cleaned;
+  } else {
+    delete customPhones[String(id)];
+  }
+  try {
+    localStorage.setItem(CUSTOM_PHONES_STORAGE_KEY, JSON.stringify(customPhones));
+  } catch {
+    // ignore storage errors
+  }
+  editingPhoneId = null;
+  render();
+  if (currentModalId === id) {
+    openModal(id);
   }
 }
 
@@ -256,9 +288,11 @@ function toggleLike(id) {
 }
 
 function extractPhones(item) {
+  const memberIds = getMemberIds(item);
+  const customList = memberIds.map((id) => customPhones[String(id)]).filter(Boolean);
   const text = [item.posted_by, item.amenities_highlights, item.floor_info].filter(Boolean).join(" ");
   const matches = text.match(/(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}/g) || [];
-  const cleaned = [...new Set(matches.map((m) => m.replace(/\s+/g, " ").trim()))];
+  const cleaned = [...new Set([...customList, ...matches.map((m) => m.replace(/\s+/g, " ").trim())])];
   return cleaned;
 }
 
@@ -280,14 +314,38 @@ function getContactHint(item) {
 }
 
 function renderPhoneBox(item) {
+  if (editingPhoneId === item.id) {
+    const existingCustom = customPhones[String(item.id)] || "";
+    return `
+      <div class="card-phone-box no-phone">
+        <form class="phone-edit-form" data-phone-form="${item.id}">
+          <input class="phone-edit-input" type="tel" value="${escapeHtml(existingCustom)}" placeholder="Type phone # (e.g. 9876543210)" autofocus />
+          <button class="btn btn-sm btn-primary" type="submit">Save</button>
+          <button class="phone-edit-btn" type="button" data-phone-cancel="1">✕</button>
+        </form>
+      </div>
+    `;
+  }
+
   const phones = extractPhones(item);
+  const hasCustom = Boolean(customPhones[String(item.id)]);
   if (phones.length > 0) {
     const links = phones
       .map((ph) => `<a href="tel:${escapeHtml(ph.replace(/[^\d+]/g, ""))}">${escapeHtml(ph)}</a>`)
       .join(" / ");
-    return `<div class="card-phone-box has-phone"><span>📞 ${links}</span><span>Direct</span></div>`;
+    return `
+      <div class="card-phone-box has-phone">
+        <span>📞 ${links}</span>
+        <button class="phone-edit-btn" type="button" data-phone-edit="${item.id}" title="Edit / add phone number">${hasCustom ? "✏️" : "+ #"}</button>
+      </div>
+    `;
   }
-  return `<div class="card-phone-box no-phone"><span>🔒 ${escapeHtml(getContactHint(item))}</span></div>`;
+  return `
+    <div class="card-phone-box no-phone">
+      <span>🔒 ${escapeHtml(getContactHint(item))}</span>
+      <button class="phone-edit-btn" type="button" data-phone-edit="${item.id}" title="Log phone number once retrieved">+ Log #</button>
+    </div>
+  `;
 }
 
 function formatINR(val, fallback) {
@@ -712,9 +770,16 @@ function exportLikedCsv() {
     alert("You haven't liked any studios yet! Click the ♥ button on any studio to save it.");
     return;
   }
-  const cols = ["id", "platform", "proximity_tier", "title", "locality", "rent_inr", "rent_raw", "deposit", "area_sqft", "furnishing", "posted_by", "availability", "url"];
+  const cols = ["id", "platform", "proximity_tier", "title", "locality", "rent_inr", "rent_raw", "deposit", "area_sqft", "furnishing", "phone", "posted_by", "availability", "url"];
   const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const rows = [cols.join(","), ...liked.map((s) => cols.map((c) => escapeCsv(s[c])).join(","))];
+  const rows = [
+    cols.join(","),
+    ...liked.map((s) =>
+      cols
+        .map((c) => (c === "phone" ? escapeCsv(extractPhones(s).join(" / ")) : escapeCsv(s[c])))
+        .join(",")
+    ),
+  ];
   const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -808,7 +873,30 @@ function bindEvents() {
     if (currentModalId != null) unmergeGroup(currentModalId);
   });
 
+  document.addEventListener("submit", (e) => {
+    const phoneForm = e.target.closest("[data-phone-form]");
+    if (phoneForm) {
+      e.preventDefault();
+      const id = Number(phoneForm.dataset.phoneForm);
+      const val = phoneForm.querySelector(".phone-edit-input").value;
+      saveCustomPhone(id, val);
+    }
+  });
+
   document.addEventListener("click", (e) => {
+    const editPhoneBtn = e.target.closest("[data-phone-edit]");
+    if (editPhoneBtn) {
+      editingPhoneId = Number(editPhoneBtn.dataset.phoneEdit);
+      render();
+      const inp = document.querySelector(`[data-phone-form="${editingPhoneId}"] .phone-edit-input`);
+      if (inp) inp.focus();
+      return;
+    }
+    if (e.target.closest("[data-phone-cancel]")) {
+      editingPhoneId = null;
+      render();
+      return;
+    }
     const visitLink = e.target.closest("[data-visit-id]");
     if (visitLink) {
       markVisited(Number(visitLink.dataset.visitId));

@@ -630,6 +630,40 @@ h1 {
   font-size: 12px;
 }
 
+.phone-edit-btn {
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  background: #fff;
+  color: var(--text);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.phone-edit-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.phone-edit-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+}
+
+.phone-edit-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
 .card-actions {
   margin-top: auto;
   padding-top: 8px;
