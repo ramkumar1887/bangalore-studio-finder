@@ -1,11 +1,14 @@
 const LIKED_STORAGE_KEY = "zynga_bangalore_liked_studios_v1";
 const VISITED_STORAGE_KEY = "zynga_bangalore_visited_studios_v1";
 const NO_PHOTOS_STORAGE_KEY = "zynga_bangalore_no_photos_studios_v1";
+const MERGED_GROUPS_STORAGE_KEY = "zynga_bangalore_merged_groups_v1";
 
 let allStudios = [];
 let likedIds = new Set(loadStoredIds(LIKED_STORAGE_KEY));
 let visitedIds = new Set(loadStoredIds(VISITED_STORAGE_KEY));
 let noPhotosIds = new Set(loadStoredIds(NO_PHOTOS_STORAGE_KEY));
+let mergedGroups = loadMergedGroups();
+let selectedForMerge = new Set();
 let viewMode = "grid";
 let likedOnly = false;
 let sectionMode = "all"; // "all" | "new_built"
@@ -55,8 +58,13 @@ const els = {
   modalLikeText: document.getElementById("modalLikeText"),
   modalNoPhotosBtn: document.getElementById("modalNoPhotosBtn"),
   modalNoPhotosText: document.getElementById("modalNoPhotosText"),
+  modalUnmergeBtn: document.getElementById("modalUnmergeBtn"),
   modalExternalLink: document.getElementById("modalExternalLink"),
   closeModalBtn: document.getElementById("closeModalBtn"),
+  mergeBar: document.getElementById("mergeBar"),
+  mergeBarText: document.getElementById("mergeBarText"),
+  clearSelectionBtn: document.getElementById("clearSelectionBtn"),
+  mergeSelectedBtn: document.getElementById("mergeSelectedBtn"),
 };
 
 function loadStoredIds(key) {
@@ -66,6 +74,130 @@ function loadStoredIds(key) {
   } catch {
     return [];
   }
+}
+
+function loadMergedGroups() {
+  try {
+    const raw = localStorage.getItem(MERGED_GROUPS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((g) => Array.isArray(g) && g.length > 1) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMergedGroups() {
+  try {
+    localStorage.setItem(MERGED_GROUPS_STORAGE_KEY, JSON.stringify(mergedGroups));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getDisplayStudios() {
+  const byId = new Map(allStudios.map((s) => [s.id, s]));
+  const consumed = new Set();
+  const result = [];
+
+  for (const groupIds of mergedGroups) {
+    const members = groupIds.map((id) => byId.get(id)).filter(Boolean);
+    if (members.length <= 1) continue;
+    members.forEach((m) => consumed.add(m.id));
+    const primary = members[0];
+    const uniquePlatforms = [...new Set(members.map((m) => m.platform).filter(Boolean))];
+    const combinedPosters = [...new Set(members.map((m) => m.posted_by).filter(Boolean))].join(" • ");
+    const combinedHighlights = members
+      .map((m) => `[${m.platform}${m.posted_by ? " - " + m.posted_by.split("|")[0].trim() : ""}] ${m.amenities_highlights || ""}`)
+      .join(" | ");
+
+    result.push({
+      ...primary,
+      is_newly_built: members.some((m) => m.is_newly_built),
+      platform: uniquePlatforms.join(" + "),
+      posted_by: combinedPosters || primary.posted_by,
+      amenities_highlights: combinedHighlights,
+      merged_members: members,
+    });
+  }
+
+  for (const s of allStudios) {
+    if (!consumed.has(s.id)) {
+      result.push(s);
+    }
+  }
+  return result;
+}
+
+function getMemberIds(item) {
+  return item && item.merged_members ? item.merged_members.map((m) => m.id) : [item.id];
+}
+
+function isGroupLiked(item) {
+  return getMemberIds(item).some((id) => likedIds.has(id));
+}
+
+function isGroupVisited(item) {
+  return getMemberIds(item).some((id) => visitedIds.has(id));
+}
+
+function isGroupNoPhotos(item) {
+  return getMemberIds(item).some((id) => noPhotosIds.has(id));
+}
+
+function updateMergeBar() {
+  const count = selectedForMerge.size;
+  if (count === 0) {
+    els.mergeBar.classList.add("hidden");
+  } else {
+    els.mergeBar.classList.remove("hidden");
+    els.mergeBarText.textContent = `${count} propert${count === 1 ? "y" : "ies"} selected to merge`;
+    els.mergeSelectedBtn.disabled = count < 2;
+  }
+}
+
+function toggleSelectForMerge(id) {
+  if (selectedForMerge.has(id)) {
+    selectedForMerge.delete(id);
+  } else {
+    selectedForMerge.add(id);
+  }
+  updateMergeBar();
+  render();
+}
+
+function mergeSelectedStudios() {
+  if (selectedForMerge.size < 2) return;
+  const displayList = getDisplayStudios();
+  const newGroupIds = [];
+  const seen = new Set();
+
+  for (const selId of selectedForMerge) {
+    const item = displayList.find((x) => x.id === selId);
+    const ids = item ? getMemberIds(item) : [selId];
+    for (const mid of ids) {
+      if (!seen.has(mid)) {
+        seen.add(mid);
+        newGroupIds.push(mid);
+      }
+    }
+  }
+
+  // Remove any old groups that overlap with newGroupIds
+  mergedGroups = mergedGroups.filter((g) => !g.some((id) => seen.has(id)));
+  if (newGroupIds.length > 1) {
+    mergedGroups.push(newGroupIds);
+  }
+  saveMergedGroups();
+  selectedForMerge.clear();
+  updateMergeBar();
+  render();
+}
+
+function unmergeGroup(primaryId) {
+  mergedGroups = mergedGroups.filter((g) => !g.includes(primaryId));
+  saveMergedGroups();
+  closeModal();
+  render();
 }
 
 function saveLikedIds() {
@@ -187,11 +319,12 @@ function getFilteredAndSorted() {
   const noPhotosFilter = els.noPhotosFilterSelect.value;
   const sortBy = els.sortSelect.value;
 
-  const filtered = allStudios.filter((s) => {
+  const displayStudios = getDisplayStudios();
+  const filtered = displayStudios.filter((s) => {
     if (sectionMode === "new_built" && !s.is_newly_built) return false;
-    if (likedOnly && !likedIds.has(s.id)) return false;
-    if (noPhotosFilter === "hide" && noPhotosIds.has(s.id)) return false;
-    if (noPhotosFilter === "only" && !noPhotosIds.has(s.id)) return false;
+    if (likedOnly && !isGroupLiked(s)) return false;
+    if (noPhotosFilter === "hide" && isGroupNoPhotos(s)) return false;
+    if (noPhotosFilter === "only" && !isGroupNoPhotos(s)) return false;
     if (prox !== "all" && !(s.proximity_tier || "").startsWith(prox)) return false;
     if (plat !== "all" && s.platform !== plat) return false;
     if (!matchesFurnishing(s.furnishing, furn)) return false;
@@ -280,22 +413,31 @@ function updateStats(filtered) {
 function renderCards(list) {
   els.cardsContainer.innerHTML = list
     .map((s) => {
-      const isLiked = likedIds.has(s.id);
-      const isVisited = visitedIds.has(s.id);
-      const isNoPhotos = noPhotosIds.has(s.id);
+      const isLiked = isGroupLiked(s);
+      const isVisited = isGroupVisited(s);
+      const isNoPhotos = isGroupNoPhotos(s);
       const isNewBuilt = Boolean(s.is_newly_built);
+      const isSelected = selectedForMerge.has(s.id);
+      const mergeCount = s.merged_members ? s.merged_members.length : 0;
       return `
-        <article class="studio-card ${isVisited ? "visited" : ""}" data-id="${s.id}">
+        <article class="studio-card ${isVisited ? "visited" : ""} ${isSelected ? "selected-for-merge" : ""}" data-id="${s.id}">
           <div class="card-top">
             <div class="card-badges">
               <span class="tag tag-platform">${escapeHtml(s.platform)}</span>
               <span class="tag ${tierClass(s.proximity_tier)}">${escapeHtml(shortTierLabel(s.proximity_tier))}</span>
+              ${mergeCount > 1 ? `<span class="tag tag-merged">Merged (${mergeCount})</span>` : ""}
               ${isNewBuilt ? `<span class="tag tag-newbuilt">0–1 Yr Built</span>` : ""}
               ${isNoPhotos ? `<span class="tag tag-nophotos">No Photos</span>` : ""}
             </div>
-            <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
-              ${isLiked ? "♥" : "♡"}
-            </button>
+            <div class="card-top-right">
+              <label class="select-merge-label" title="Select to merge duplicates">
+                <input type="checkbox" data-merge-select="${s.id}" ${isSelected ? "checked" : ""} />
+                <span>Merge</span>
+              </label>
+              <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
+                ${isLiked ? "♥" : "♡"}
+              </button>
+            </div>
           </div>
           <div>
             <h3 class="card-title">${escapeHtml(s.title)}</h3>
@@ -339,19 +481,24 @@ function renderCards(list) {
 function renderTable(list) {
   els.tableBody.innerHTML = list
     .map((s) => {
-      const isLiked = likedIds.has(s.id);
-      const isVisited = visitedIds.has(s.id);
-      const isNoPhotos = noPhotosIds.has(s.id);
+      const isLiked = isGroupLiked(s);
+      const isVisited = isGroupVisited(s);
+      const isNoPhotos = isGroupNoPhotos(s);
       const isNewBuilt = Boolean(s.is_newly_built);
+      const isSelected = selectedForMerge.has(s.id);
+      const mergeCount = s.merged_members ? s.merged_members.length : 0;
       return `
         <tr class="${isVisited ? "visited" : ""}">
           <td>
-            <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
-              ${isLiked ? "♥" : "♡"}
-            </button>
+            <div class="card-actions-right">
+              <input type="checkbox" data-merge-select="${s.id}" ${isSelected ? "checked" : ""} title="Select to merge duplicates" />
+              <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
+                ${isLiked ? "♥" : "♡"}
+              </button>
+            </div>
           </td>
           <td>
-            <strong>${escapeHtml(s.title)}</strong> ${isNewBuilt ? `<span class="tag tag-newbuilt">0–1 Yr Built</span>` : ""} ${isNoPhotos ? `<span class="tag tag-nophotos">No Photos</span>` : ""}<br />
+            <strong>${escapeHtml(s.title)}</strong> ${mergeCount > 1 ? `<span class="tag tag-merged">Merged (${mergeCount})</span>` : ""} ${isNewBuilt ? `<span class="tag tag-newbuilt">0–1 Yr Built</span>` : ""} ${isNoPhotos ? `<span class="tag tag-nophotos">No Photos</span>` : ""}<br />
             <span style="color: var(--text-muted); font-size: 12px;">${escapeHtml(s.locality)}</span><br />
             <button class="btn-link" type="button" data-detail-id="${s.id}">Full details</button>
           </td>
@@ -413,13 +560,15 @@ function syncModalNoPhotosButton(id) {
 }
 
 function openModal(id) {
-  const s = allStudios.find((x) => x.id === id);
+  const s = getDisplayStudios().find((x) => x.id === id);
   if (!s) return;
   currentModalId = id;
 
+  const mergeCount = s.merged_members ? s.merged_members.length : 0;
   els.modalBadges.innerHTML = `
     <span class="tag tag-platform">${escapeHtml(s.platform)}</span>
     <span class="tag ${tierClass(s.proximity_tier)}">${escapeHtml(s.proximity_tier || "")}</span>
+    ${mergeCount > 1 ? `<span class="tag tag-merged">Merged (${mergeCount} sources)</span>` : ""}
     ${s.is_newly_built ? `<span class="tag tag-newbuilt">0–1 Yr Built</span>` : ""}
   `;
   els.modalTitle.textContent = s.title;
@@ -439,16 +588,43 @@ function openModal(id) {
     ["Search Category", s.section || "—", true],
   ];
 
-  els.modalBody.innerHTML = fields
-    .map(
-      ([label, val, full]) => `
+  let mergedHtml = "";
+  if (s.merged_members && s.merged_members.length > 1) {
+    mergedHtml = `
+      <div class="detail-field full">
+        <div class="d-label">Merged Sources (${s.merged_members.length} listings preserved)</div>
+        <div class="merged-sources-list">
+          ${s.merged_members
+            .map(
+              (m) => `
+                <div class="merged-source-item">
+                  <div>
+                    <strong>${escapeHtml(m.platform)}</strong> — ${escapeHtml(m.title)}<br />
+                    <span style="color: var(--text-muted);">${escapeHtml(m.posted_by || m.locality)}</span>
+                  </div>
+                  ${m.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer" data-visit-id="${m.id}">Open ↗</a>` : ""}
+                </div>
+              `
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  els.modalBody.innerHTML =
+    fields
+      .map(
+        ([label, val, full]) => `
         <div class="detail-field ${full ? "full" : ""}">
           <div class="d-label">${escapeHtml(label)}</div>
           <div class="d-val">${escapeHtml(val)}</div>
         </div>
       `
-    )
-    .join("");
+      )
+      .join("") + mergedHtml;
+
+  els.modalUnmergeBtn.classList.toggle("hidden", !(s.merged_members && s.merged_members.length > 1));
 
   if (s.url) {
     els.modalExternalLink.href = s.url;
@@ -573,6 +749,25 @@ function bindEvents() {
     els.tableViewBtn.classList.add("active");
     els.gridViewBtn.classList.remove("active");
     render();
+  });
+
+  document.addEventListener("change", (e) => {
+    const mergeChk = e.target.closest("[data-merge-select]");
+    if (mergeChk) {
+      toggleSelectForMerge(Number(mergeChk.dataset.mergeSelect));
+    }
+  });
+
+  els.clearSelectionBtn.addEventListener("click", () => {
+    selectedForMerge.clear();
+    updateMergeBar();
+    render();
+  });
+
+  els.mergeSelectedBtn.addEventListener("click", mergeSelectedStudios);
+
+  els.modalUnmergeBtn.addEventListener("click", () => {
+    if (currentModalId != null) unmergeGroup(currentModalId);
   });
 
   document.addEventListener("click", (e) => {

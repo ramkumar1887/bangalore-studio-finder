@@ -208,7 +208,7 @@
   </main>
 
   <!-- Detail Modal -->
-  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
       <div class="modal-header">
         <div>
@@ -228,11 +228,23 @@
           <button id="modalNoPhotosBtn" class="btn btn-nophotos" type="button">
             <span id="modalNoPhotosText">Mark No Photos</span>
           </button>
+          <button id="modalUnmergeBtn" class="btn btn-ghost hidden" type="button">
+            Unmerge Group
+          </button>
         </div>
         <a id="modalExternalLink" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer">
           Open Original Listing ↗
         </a>
       </div>
+    </div>
+  </div>
+
+  <!-- Sticky Merge Action Bar -->
+  <div id="mergeBar" class="merge-bar hidden" role="region" aria-label="Merge selected studios">
+    <span id="mergeBarText" class="merge-bar-text">0 selected</span>
+    <div class="merge-bar-actions">
+      <button id="clearSelectionBtn" class="btn btn-sm btn-ghost" type="button">Clear</button>
+      <button id="mergeSelectedBtn" class="btn btn-sm btn-primary" type="button" disabled>Merge Selected</button>
     </div>
   </div>
 
