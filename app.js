@@ -255,6 +255,41 @@ function toggleLike(id) {
   }
 }
 
+function extractPhones(item) {
+  const text = [item.posted_by, item.amenities_highlights, item.floor_info].filter(Boolean).join(" ");
+  const matches = text.match(/(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}/g) || [];
+  const cleaned = [...new Set(matches.map((m) => m.replace(/\s+/g, " ").trim()))];
+  return cleaned;
+}
+
+function getContactHint(item) {
+  const p = (item.platform || "").toLowerCase();
+  if (p === "nobroker") return "OTP login on NoBroker to reveal Owner #";
+  if (p === "99acres") return "OTP verify on 99acres to reveal #";
+  if (p === "magicbricks") return "OTP verify on MagicBricks to reveal #";
+  if (p === "housing.com") return "OTP login on Housing.com to reveal #";
+  if (p === "nestaway") return "OTP login on NestAway to schedule/call";
+  if (p === "zolostays" || p === "colive") return "Book / Callback on platform site";
+  if (p === "instagram") {
+    if ((item.posted_by || "").toLowerCase().includes("lets rentz")) {
+      return "LetsRentz App / OTP login (or DM on IG)";
+    }
+    return "DM / Comment on Instagram post";
+  }
+  return "Open listing to view contact";
+}
+
+function renderPhoneBox(item) {
+  const phones = extractPhones(item);
+  if (phones.length > 0) {
+    const links = phones
+      .map((ph) => `<a href="tel:${escapeHtml(ph.replace(/[^\d+]/g, ""))}">${escapeHtml(ph)}</a>`)
+      .join(" / ");
+    return `<div class="card-phone-box has-phone"><span>📞 ${links}</span><span>Direct</span></div>`;
+  }
+  return `<div class="card-phone-box no-phone"><span>🔒 ${escapeHtml(getContactHint(item))}</span></div>`;
+}
+
 function formatINR(val, fallback) {
   if (typeof val === "number" && !Number.isNaN(val)) {
     return "₹" + val.toLocaleString("en-IN");
@@ -462,6 +497,7 @@ function renderCards(list) {
             ${s.posted_by ? `<span><strong>Posted by:</strong> ${escapeHtml(s.posted_by)}</span>` : ""}
             ${s.availability ? `<span><strong>Availability:</strong> ${escapeHtml(s.availability)}</span>` : ""}
           </div>
+          ${renderPhoneBox(s)}
           <p class="card-highlights">${escapeHtml(s.amenities_highlights || "")}</p>
           <div class="card-actions">
             <button class="btn btn-sm btn-ghost" type="button" data-detail-id="${s.id}">View Full Info</button>
@@ -508,7 +544,7 @@ function renderTable(list) {
           <td>${escapeHtml(s.deposit || "—")}</td>
           <td>${s.area_sqft ? s.area_sqft + " sq.ft" : "—"}</td>
           <td>${escapeHtml(s.furnishing || "—")}</td>
-          <td>${escapeHtml(s.posted_by || "—")}</td>
+          <td>${renderPhoneBox(s)}${s.posted_by ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">${escapeHtml(s.posted_by)}</div>` : ""}</td>
           <td>
             <div class="card-actions-right">
               <button class="btn btn-sm btn-nophotos ${isNoPhotos ? "active" : ""}" type="button" data-nophotos-id="${s.id}" title="${isNoPhotos ? "Unmark No Photos" : "Mark as No Photos"}">
@@ -574,7 +610,9 @@ function openModal(id) {
   els.modalTitle.textContent = s.title;
   els.modalLocality.textContent = s.locality;
 
+  const phones = extractPhones(s);
   const fields = [
+    ["Phone / Contact", phones.length ? phones.join(" / ") : getContactHint(s), true],
     ["Monthly Rent", s.rent_raw || formatINR(s.rent_inr, "Not specified")],
     ["Security Deposit", s.deposit || "Not specified"],
     ["Area", s.area_sqft ? `${s.area_sqft} sq.ft` : "Not specified"],
