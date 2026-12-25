@@ -3,11 +3,13 @@ const VISITED_STORAGE_KEY = "zynga_bangalore_visited_studios_v1";
 const NO_PHOTOS_STORAGE_KEY = "zynga_bangalore_no_photos_studios_v1";
 const MERGED_GROUPS_STORAGE_KEY = "zynga_bangalore_merged_groups_v1";
 const CUSTOM_PHONES_STORAGE_KEY = "zynga_bangalore_custom_phones_v1";
+const DELETED_STORAGE_KEY = "zynga_bangalore_deleted_studios_v1";
 
 let allStudios = [];
 let likedIds = new Set(loadStoredIds(LIKED_STORAGE_KEY));
 let visitedIds = new Set(loadStoredIds(VISITED_STORAGE_KEY));
 let noPhotosIds = new Set(loadStoredIds(NO_PHOTOS_STORAGE_KEY));
+let deletedIds = new Set(loadStoredIds(DELETED_STORAGE_KEY));
 let mergedGroups = loadMergedGroups();
 let customPhones = loadCustomPhones();
 let editingPhoneId = null;
@@ -62,7 +64,11 @@ const els = {
   modalNoPhotosBtn: document.getElementById("modalNoPhotosBtn"),
   modalNoPhotosText: document.getElementById("modalNoPhotosText"),
   modalUnmergeBtn: document.getElementById("modalUnmergeBtn"),
+  modalDeleteBtn: document.getElementById("modalDeleteBtn"),
   modalExternalLink: document.getElementById("modalExternalLink"),
+  deletedRestoreWrap: document.getElementById("deletedRestoreWrap"),
+  deletedCount: document.getElementById("deletedCount"),
+  restoreDeletedBtn: document.getElementById("restoreDeletedBtn"),
   closeModalBtn: document.getElementById("closeModalBtn"),
   mergeBar: document.getElementById("mergeBar"),
   mergeBarText: document.getElementById("mergeBarText"),
@@ -126,8 +132,50 @@ function saveMergedGroups() {
   }
 }
 
+function deleteCard(itemOrId) {
+  const displayList = getDisplayStudios();
+  const item = typeof itemOrId === "object" ? itemOrId : displayList.find((x) => x.id === itemOrId);
+  const ids = item ? getMemberIds(item) : [itemOrId];
+  ids.forEach((id) => {
+    deletedIds.add(id);
+    selectedForMerge.delete(id);
+  });
+  try {
+    localStorage.setItem(DELETED_STORAGE_KEY, JSON.stringify([...deletedIds]));
+  } catch {
+    // ignore storage errors
+  }
+  updateMergeBar();
+  updateDeletedUI();
+  if (currentModalId != null && ids.includes(currentModalId)) {
+    closeModal();
+  }
+  render();
+}
+
+function restoreDeletedCards() {
+  deletedIds.clear();
+  try {
+    localStorage.removeItem(DELETED_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  updateDeletedUI();
+  render();
+}
+
+function updateDeletedUI() {
+  const count = deletedIds.size;
+  if (els.deletedCount) els.deletedCount.textContent = String(count);
+  if (els.deletedRestoreWrap) els.deletedRestoreWrap.classList.toggle("hidden", count === 0);
+  const activeCount = allStudios.filter((s) => !deletedIds.has(s.id)).length;
+  const activeNewBuilt = allStudios.filter((s) => !deletedIds.has(s.id) && s.is_newly_built).length;
+  if (els.tabAllCount) els.tabAllCount.textContent = String(activeCount);
+  if (els.tabNewBuiltCount) els.tabNewBuiltCount.textContent = String(activeNewBuilt);
+}
+
 function getDisplayStudios() {
-  const byId = new Map(allStudios.map((s) => [s.id, s]));
+  const byId = new Map(allStudios.filter((s) => !deletedIds.has(s.id)).map((s) => [s.id, s]));
   const consumed = new Set();
   const result = [];
 
@@ -153,7 +201,7 @@ function getDisplayStudios() {
   }
 
   for (const s of allStudios) {
-    if (!consumed.has(s.id)) {
+    if (!deletedIds.has(s.id) && !consumed.has(s.id)) {
       result.push(s);
     }
   }
@@ -480,7 +528,8 @@ function escapeHtml(str) {
 }
 
 function updateStats(filtered) {
-  els.statTotal.textContent = allStudios.length;
+  const activeTotal = allStudios.filter((s) => !deletedIds.has(s.id)).length;
+  els.statTotal.textContent = activeTotal;
   els.statShowing.textContent = filtered.length;
   const t1Count = filtered.filter((s) => tierRank(s.proximity_tier) === 1).length;
   els.statTier1.textContent = t1Count;
@@ -500,7 +549,7 @@ function updateStats(filtered) {
 
   els.resultsCountText.textContent = likedOnly
     ? `Showing ${filtered.length} liked studio${filtered.length === 1 ? "" : "s"}`
-    : `Showing ${filtered.length} of ${allStudios.length} studios`;
+    : `Showing ${filtered.length} of ${activeTotal} studios`;
 }
 
 function renderCards(list) {
@@ -529,6 +578,9 @@ function renderCards(list) {
               </label>
               <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
                 ${isLiked ? "♥" : "♡"}
+              </button>
+              <button class="delete-icon-btn" type="button" data-delete-id="${s.id}" title="Delete listing (e.g. rented out)">
+                🗑️
               </button>
             </div>
           </div>
@@ -588,6 +640,9 @@ function renderTable(list) {
               <input type="checkbox" data-merge-select="${s.id}" ${isSelected ? "checked" : ""} title="Select to merge duplicates" />
               <button class="like-icon-btn ${isLiked ? "liked" : ""}" type="button" data-like-id="${s.id}" title="${isLiked ? "Remove from liked" : "Add to liked"}">
                 ${isLiked ? "♥" : "♡"}
+              </button>
+              <button class="delete-icon-btn" type="button" data-delete-id="${s.id}" title="Delete listing (e.g. rented out)">
+                🗑️
               </button>
             </div>
           </td>
@@ -873,6 +928,12 @@ function bindEvents() {
     if (currentModalId != null) unmergeGroup(currentModalId);
   });
 
+  els.modalDeleteBtn.addEventListener("click", () => {
+    if (currentModalId != null) deleteCard(currentModalId);
+  });
+
+  els.restoreDeletedBtn.addEventListener("click", restoreDeletedCards);
+
   document.addEventListener("submit", (e) => {
     const phoneForm = e.target.closest("[data-phone-form]");
     if (phoneForm) {
@@ -895,6 +956,11 @@ function bindEvents() {
     if (e.target.closest("[data-phone-cancel]")) {
       editingPhoneId = null;
       render();
+      return;
+    }
+    const deleteBtn = e.target.closest("[data-delete-id]");
+    if (deleteBtn) {
+      deleteCard(Number(deleteBtn.dataset.deleteId));
       return;
     }
     const visitLink = e.target.closest("[data-visit-id]");
@@ -920,6 +986,11 @@ function bindEvents() {
 
   document.addEventListener("auxclick", (e) => {
     if (e.button !== 1) return;
+    const deleteBtn = e.target.closest("[data-delete-id]");
+    if (deleteBtn) {
+      deleteCard(Number(deleteBtn.dataset.deleteId));
+      return;
+    }
     const visitLink = e.target.closest("[data-visit-id]");
     if (visitLink) {
       markVisited(Number(visitLink.dataset.visitId));
@@ -954,6 +1025,7 @@ async function init() {
 
   els.tabAllCount.textContent = String(allStudios.length);
   els.tabNewBuiltCount.textContent = String(allStudios.filter((s) => s.is_newly_built).length);
+  updateDeletedUI();
   if (els.heroSubtitle) {
     els.heroSubtitle.textContent = `${allStudios.length} live listings aggregated across 99acres, MagicBricks, NoBroker, Housing.com, ZoloStays, NestAway & Colive.`;
   }

@@ -139,6 +139,12 @@
           <option value="only">Only Marked "No Photos"</option>
         </select>
       </div>
+
+      <div id="deletedRestoreWrap" class="filter-group hidden">
+        <button id="restoreDeletedBtn" class="btn btn-sm btn-ghost" type="button" style="width:100%;">
+          Restore Deleted (<span id="deletedCount">0</span>)
+        </button>
+      </div>
     </aside>
 
     <section class="results-section">
@@ -230,6 +236,9 @@
           </button>
           <button id="modalUnmergeBtn" class="btn btn-ghost hidden" type="button">
             Unmerge Group
+          </button>
+          <button id="modalDeleteBtn" class="btn btn-delete" type="button">
+            Delete Card
           </button>
         </div>
         <a id="modalExternalLink" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer">
