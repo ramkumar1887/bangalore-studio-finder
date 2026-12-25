@@ -628,7 +628,7 @@ async function init() {
   updateLikedBadge();
   bindEvents();
 
-  const res = await fetch("studios.json?v=344", { cache: "no-store" });
+  const res = await fetch("studios.json?v=390", { cache: "no-store" });
   allStudios = await res.json();
 
   els.tabAllCount.textContent = String(allStudios.length);
